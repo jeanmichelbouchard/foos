@@ -71,7 +71,7 @@ io_raspberry_pins = {
 # False (default): light barrier, led and receiver face each other, a goal is detected when the ball cuts the light.
 # True: reflective, led and receiver side by side on the same wall, a goal is detected when the ball reflects the light
 # back to the receiver.
-ir_barrier_reflective = False
+ir_barrier_reflective = True
 
 # -- Modify clock format: see strftime
 #clock_format = "%-I:%M %p" # 12 hour format
