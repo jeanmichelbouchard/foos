@@ -110,6 +110,19 @@ detectors, selected with `ir_barrier_reflective` in config.py:
 
 Printable version: [goal_detector_circuit.pdf](goal_detector_circuit.pdf) (drawn by `hardware/goal_detector_circuit/draw_circuit.py`).
 
+### Variant: one network cable (RJ45), one trimmer per goal
+
+To run both goals through one 8-wire network cable, with an RJ45 plug + jack so the Pi can be unplugged from the table:
+a board next to the Pi holds one resistor + range trimmer per goal, the 2N3906 that switches both leds at 38 kHz and the
+indicator leds (next to their trimmer, to adjust each goal while watching its indicator). Each IR led has its own twisted
+pair (go and return), so the 38 kHz current never runs next to a receiver wire in the same pair: in a flat ribbon it
+coupled into the receiver supply and kept the indicators lit. Both receivers share one 3.3 V / GND pair, split in the
+jack on the table, where each goal gets its supply filter (100 Ω + 100 µF). Receiver outputs use the last pair.
+
+![schematic](goal_detector_circuit_rj45.png)
+
+Printable version: [goal_detector_circuit_rj45.pdf](goal_detector_circuit_rj45.pdf) (drawn by `hardware/goal_detector_circuit/draw_circuit_rj45.py`).
+
 A printable mount for the reflective detector (led and receiver side by side, bevelled ends so the ball slides past it) is
 in `hardware/ir_reflective_mount/`: `ir_reflective_mount.stl`, the script that generates it (`make_mount.py`, dimensions at
 the top) and `ir_test_plate_40x40x2.stl`, a plate to check that your filament blocks infrared before printing the mount.
