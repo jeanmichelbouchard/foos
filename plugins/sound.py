@@ -1,8 +1,39 @@
 #!/usr/bin/env python
+import re
 import time
 import subprocess
 import random
 import os
+import threading
+
+import foos.config as config
+
+# sounds/sounds-by-type.md: one section per goal type ("# 1_rod - Goalie", "## 3_rod - Slice", ...), each listing
+# .wav files; a counted goal plays one sound picked at random in the list of its type, "no_type_detected" otherwise.
+SECTION_TYPES = {"no_type_detected": None, "1_rod": "goalie", "2_rod": "defense", "3_rod": "attack", "5_rod": "center",
+                 "autogoal": "own_goal"}
+SAME_SOUNDS_AS = {"center_void": "center"}     # goal_analysis types that share the list of another type
+
+
+def read_sounds_by_type(path):
+    """{goal type or None: [file names]} from the sound list file (missing file: empty dict)."""
+    lists, current = {}, False
+    if not os.path.exists(path):
+        return lists
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            line = line.strip().lstrip("﻿")
+            if line.startswith("#"):
+                parts = [x.strip().lower() for x in line.lstrip("#").split(" - ")]
+                if parts[0] == "3_rod" and len(parts) > 1 and parts[1] != "attack":
+                    current = re.sub(r"[ -]+", "_", parts[1])     # "Wall shot" -> wall_shot, "One-Timer" -> one_timer
+                else:
+                    current = SECTION_TYPES.get(parts[0], False)
+                if current is not False:
+                    lists.setdefault(current, [])
+            elif current is not False and line.lower().endswith(".wav"):
+                lists[current].append(line.lstrip("-* ").strip())
+    return lists
 
 
 class Plugin:
@@ -25,6 +56,11 @@ class Plugin:
         self.sounds_dir = root + "/../sounds"
         self.running = []
         self.game_mode = None
+        self.by_type = read_sounds_by_type(os.path.join(self.sounds_dir, "sounds-by-type.md"))
+        # how long the goal sound waits for the goal type when the laptop follows the ball live (typically 0.7 s)
+        self.type_wait = getattr(config, "goal_sound_wait_for_type", 1.5)
+        self.lock = threading.Lock()
+        self.waiting = None         # timer of the goal sound waiting for its type
 
     def wait_for(self):
         still_running = []
@@ -44,6 +80,33 @@ class Plugin:
     def choose_sound(self, type):
         return self.rand.choice(self.sounds.get(type, []))
 
+    def goal_sound(self, goal_type):
+        """A random sound from the list of this goal type, else from "no_type_detected", else from the old 'goal' list."""
+        goal_type = SAME_SOUNDS_AS.get(goal_type, goal_type)
+        for key in (goal_type, None):
+            files = [f for f in self.by_type.get(key, []) if os.path.exists(os.path.join(self.sounds_dir, f))]
+            if files:
+                return os.path.join(self.sounds_dir, self.rand.choice(files))
+        return self.sounds_dir + "/{}.wav".format(self.choose_sound('goal'))
+
+    def type_expected(self):
+        """True when the goal type will arrive within about a second (goal_analysis + goal_stream live analysis)."""
+        if 'goal_analysis' not in config.plugins or not getattr(config, "goal_service_url", None):
+            return False
+        try:
+            from plugins import goal_stream
+            gs = goal_stream.INSTANCE
+            return gs is not None and gs.active()
+        except Exception:
+            return False
+
+    def play_goal(self, goal_type, timer=None):
+        with self.lock:
+            if timer is not None and self.waiting is not timer:
+                return          # the type arrived first, or a newer goal replaced this one
+            self.waiting = None
+        self.play(self.goal_sound(goal_type))
+
     def process_event(self, ev):
         sounds = []
         if ev.name == 'set_game_mode':
@@ -57,13 +120,23 @@ class Plugin:
                 if score[0] == 0 and score[1] == self.game_mode:
                     sounds.append('X_0_win')
 
-            sounds.append('goal')
+            if self.type_wait > 0 and self.type_expected():
+                timer = threading.Timer(self.type_wait, lambda: self.play_goal(None, timer))
+                with self.lock:
+                    if self.waiting is not None:
+                        self.waiting.cancel()
+                    self.waiting = timer
+                timer.daemon = True
+                timer.start()
+            else:
+                self.play_goal(None)
         elif ev.name == 'goal_type':
-            # un fichier sounds/goal_<type>.wav par type de but (slice, wall_shot, chevreuil, one_timer, attack,
-            # defense, center, goalie, own_goal); pas de fichier = silence
-            path = self.sounds_dir + "/goal_{}.wav".format(ev.data['type'])
-            if os.path.exists(path):
-                self.play(path)
+            # the type of the goal whose sound is waiting; later types (corrections, slow analyses) play nothing
+            with self.lock:
+                timer, self.waiting = self.waiting, None
+            if timer is not None:
+                timer.cancel()
+                self.play(self.goal_sound(ev.data.get('type')))
             return
         elif ev.name == 'score_reset':
             sounds.append('reset')
