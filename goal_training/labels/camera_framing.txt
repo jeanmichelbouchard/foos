@@ -1,0 +1,2 @@
+# First clip filmed with each new camera framing (common.read_framings). Clips before the first line are framing 0.
+1795223276.h264   # 2026-11 reframing: both goals and both sides of the table fully visible

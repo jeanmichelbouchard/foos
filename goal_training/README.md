@@ -19,7 +19,15 @@ $FOOS_VIDEOS/1_rod/  2_rod/  3_rod/  5_rod/      one folder per rod that scored 
 $FOOS_VIDEOS/3_rod/Slice/  Wall Shot/  Chevreuil/  One-Timer/     attack sub-types (clips of a normal attack goal sit in 3_rod/)
 <unix timestamp>_short.h264                      the clip saved by the replay (about 3-4 s before the goal is detected)
 ```
-Clips are H.264 files recorded at 49 frames/s, 1280x720 (the files `replay_short.h264` that foos-master writes).
+Clips are H.264 files recorded at 49 frames/s, 1280x720 (the files `replay_short.h264` that foos-master writes, or the
+`<unix timestamp>.h264` clips that the goal_analysis plugin saves on the Pi).
+
+New goals recorded by the goal_analysis plugin: `import_goals.py <goals folder>` copies the goals typed on the keyboard
+during the matches into their rod folder and puts the others in `$FOOS_ML_DATA/to_sort/` (grouped by model prediction,
+removed goals, own goals) to be watched and moved by hand. Dry run by default, `--apply` to copy.
+
+`labels/camera_framing.txt` gives the first clip of each new camera framing; `list_clips()` numbers the framings
+(`framing` field) so that a model can be trained or evaluated on one framing only.
 The `labels/` files shipped here are the tag lists of the author's own clips: replace them with yours.
 
 ## Pipeline, in order

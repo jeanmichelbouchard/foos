@@ -52,23 +52,38 @@ def read_rod_overrides():
     return out
 
 
+def read_framings():
+    """Read labels/camera_framing.txt: the first clip filmed with each new camera framing, one per line (text after '#'
+    is a comment). Clips are numbered 0 (before the first entry), 1, 2... by timestamp."""
+    path = LABELS_DIR / "camera_framing.txt"
+    starts = []
+    if path.exists():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            line = line.split("#")[0].strip().lstrip("﻿")
+            if line:
+                starts.append(int(Path(line).stem.split("_")[0]))
+    return sorted(starts)
+
+
 def list_clips():
-    """Return the list of clips (dicts) with rod class, sub-type, session and ball condition."""
+    """Return the list of clips (dicts) with rod class, sub-type, session, ball condition and camera framing."""
     corkball = read_tag_file("corkball.txt")
     redball = read_tag_file("redball.txt")
     autogoal = read_tag_file("autogoal.txt")
     overrides = read_rod_overrides()
+    framings = read_framings()
     clips = []
     for path in sorted(VIDEO_ROOT.rglob("*.h264")):
         rel = path.relative_to(VIDEO_ROOT).parts
         rod = overrides.get(path.name, ROD_BY_FOLDER.get(rel[0], rel[0]))
         subtype = rel[1] if len(rel) > 2 else ""
-        ts = int(path.name.split("_")[0])
+        ts = int(path.stem.split("_")[0])     # "<ts>_replay_short.h264" (old foos) or "<ts>.h264" (goal_analysis)
         ball = "cork" if path.name in corkball else "red" if path.name in redball else "white"
         clips.append({
             "path": str(path), "name": path.name, "ts": ts, "rod": rod, "subtype": subtype,
             "kind": "long" if "_long" in path.name else "short",
             "autogoal": int(path.name in autogoal), "ball": ball,
+            "framing": sum(ts >= start for start in framings),
         })
     # Session = series of clips less than 2 h apart
     prev, sess = None, -1
