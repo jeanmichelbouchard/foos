@@ -10,9 +10,15 @@ Live analysis (see stream_analyzer.py), so that the goal type is ready almost im
   POST /goal?last_seq=N    -> N = last fragment finished at the infrared signal; response = goal type (waits ~0.6 s more)
 
 If there is no answer in time, foos-master carries on as before.
+
+The server runs in a child process that is restarted at once if it dies (a crash inside a native library such as the
+video decoder ends the process without a Python traceback). Ctrl+C stops everything. --once: no restart.
 """
 import json
+import os
+import subprocess
 import sys
+import time
 import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -95,5 +101,26 @@ def main(port=8765):
     ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()
 
 
+def supervise(args):
+    """Run the server in a child process and restart it whenever it stops by itself."""
+    env = dict(os.environ, GOAL_SERVICE_CHILD="1")
+    while True:
+        started = time.time()
+        child = subprocess.Popen([sys.executable, os.path.abspath(__file__)] + args, env=env)
+        try:
+            code = child.wait()
+        except KeyboardInterrupt:
+            child.wait()
+            return
+        print("%s goal_service stopped (exit code %s after %d s): restarting"
+              % (time.strftime("%H:%M:%S"), code, time.time() - started), flush=True)
+        if time.time() - started < 30:
+            time.sleep(5)       # it dies right away (port taken? model missing?): do not loop too fast
+
+
 if __name__ == "__main__":
-    main(int(sys.argv[1]) if len(sys.argv) > 1 else 8765)
+    args = [a for a in sys.argv[1:] if a != "--once"]
+    if os.environ.get("GOAL_SERVICE_CHILD") or "--once" in sys.argv:
+        main(int(args[0]) if args else 8765)
+    else:
+        supervise(args)

@@ -24,6 +24,7 @@ Put `ball.pt`, `rod.joblib` and `attack.joblib` in `models/` (see `models/README
 ```
 python goal_service.py [port]       # default 8765
 ```
+If the server process dies (e.g. a crash in the video decoder) it is restarted at once; `--once` disables this.
 Then on the Pi, in `config.py`: `goal_service_url = "http://<pc address>:8765"` and `plugins.add('goal_analysis')`,
 `plugins.add('goal_stream')`. A wired network link between the Pi and the PC is strongly recommended (the live stream
 is about 17 Mbit/s). Allow the port in the PC firewall.

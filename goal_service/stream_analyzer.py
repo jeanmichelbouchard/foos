@@ -99,7 +99,6 @@ class StreamAnalyzer:
         self.cond = threading.Condition()
         self.done_seq = -1
         self.stats = {"fragments": 0, "dropped": 0, "frames": 0, "detect_ms": 0.0, "last_ms": 0.0}
-        self.ctx = None
         self.arrived = {}          # seq -> time of reception
         self.session = 0           # changes when the Pi restarts (its fragment numbers start again from zero)
         self.last_added = None
@@ -135,17 +134,19 @@ class StreamAnalyzer:
                     self.in_cv.wait()
                 seq, data, sess = self.in_q.popleft()
             try:
-                if self.ctx is None:
-                    self.ctx = av.CodecContext.create("h264", "r")
+                # A new single-threaded decoder for every fragment (each one is self-contained): reusing one decoder
+                # across fragments crashed FFmpeg (access violation in avcodec, which kills the whole process).
+                ctx = av.CodecContext.create("h264", "r")
+                ctx.thread_count = 1
                 frames = []
-                for p in self.ctx.parse(data):
-                    frames += self.ctx.decode(p)
-                for p in self.ctx.parse(None):
-                    frames += self.ctx.decode(p)
+                for p in ctx.parse(data):
+                    frames += ctx.decode(p)
+                for p in ctx.parse(None):
+                    frames += ctx.decode(p)
+                frames += ctx.decode(None)          # drain the last frames held by the decoder
                 imgs = [f.to_ndarray(format="bgr24") for f in frames]
             except Exception:
                 logger.exception("decoding fragment %s", seq)
-                self.ctx = None
                 imgs = []
             self.frames_q.put((seq, imgs, time.time(), sess))
 
