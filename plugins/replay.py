@@ -21,12 +21,18 @@ class Plugin:
               str(config.long_chunks), str(config.short_chunks)])
 
         # If we want to keep replays, make a copy of the files with a timestamp.
+        # The replays are generated in replay_path (RAM): copy them from there into replay_save_path. A failed copy must
+        # never stop the replay_start event (goal_analysis saves the goal clips in ./goals on that event).
         if config.save_replays == True:
-            copyfile(os.path.join(config.replay_save_path, "replay_short.h264"),
-                     os.path.join(config.replay_save_path, "{}_replay_short.h264".format(int(time.time()))))
-            copyfile(os.path.join(config.replay_save_path, "replay_long.h264"),
-                     os.path.join(config.replay_save_path, "{}_replay_long.h264".format(int(time.time()))))
-            
+            try:
+                os.makedirs(config.replay_save_path, exist_ok=True)
+                stamp = int(time.time())
+                for kind in ("short", "long"):
+                    copyfile(os.path.join(config.replay_path, "replay_{}.h264".format(kind)),
+                             os.path.join(config.replay_save_path, "{}_replay_{}.h264".format(stamp, kind)))
+            except OSError as e:
+                print("save_replays: copy failed: {}".format(e))
+
         self.bus.notify('replay_start', extra)
         if is_pi():
             call_and_log(["video/replay.sh", os.path.join(config.replay_path, "replay_{}.h264".format(replay_type)), str(config.replay_fps)])
