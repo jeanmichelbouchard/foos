@@ -271,5 +271,7 @@ class Plugin:
             k = "center_void" if g["cancelled"] else g["label"] if g["label"] in TYPE_LABELS else "unknown"
             counts[k] = counts.get(k, 0) + 1
         lines = ["{:<16}{:>3}".format(LABELS["goals"], len([g for g in goals if not g["cancelled"]]))]
-        lines += ["{:<16}{:>3}".format(TYPE_LABELS[k], counts[k]) for k in TYPE_LABELS if counts.get(k)]
+        order = list(TYPE_LABELS)     # most frequent type first; equal counts keep the STAT_TYPES order
+        shown = sorted((k for k in order if counts.get(k)), key=lambda k: (-counts[k], order.index(k)))
+        lines += ["{:<16}{:>3}".format(TYPE_LABELS[k], counts[k]) for k in shown]
         return lines
