@@ -81,6 +81,7 @@ slack_webhook = 'https://hooks.slack.com/services/BLAW/BLAW'
 #plugins.add('match_recorder')              # whole-match recording to ./matches (see plugins/match_recorder.py)
 #plugins.add('goal_stream')               # live fragments to the laptop: goal type in <1 s (needs goal_service_url and a wired link)
 #goal_stream_idle_minutes = 5
+#sound_lead_silence = 0.4                    # seconds of silence before each sound (the TV mutes the start of HDMI audio); 0 = none
 #goal_sound_wait_for_type = 1.5             # with goal_stream, the goal sound waits this long for the type (sounds/sounds-by-type.md); 0 = never wait
 # Size of the goal-type banner shown at the top of the screen during the replay (font size in points).
 # Default 112. Make it larger (e.g. 150) or smaller (e.g. 90) by removing the "#" and changing the value.

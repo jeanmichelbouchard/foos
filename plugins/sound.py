@@ -74,7 +74,9 @@ class Plugin:
 
     def play(self, s):
         self.wait_for()
-        p = subprocess.Popen(['play', '-V0', '-q', s])
+        # silence before the sound: the TV (HDMI audio) mutes the first fraction of a second of every new sound
+        lead = getattr(config, "sound_lead_silence", 0.4)
+        p = subprocess.Popen(['play', '-V0', '-q', s] + (['pad', str(lead)] if lead > 0 else []))
         self.running.append(p)
 
     def choose_sound(self, type):
