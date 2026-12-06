@@ -67,6 +67,7 @@ class Plugin:
         bus.subscribe_map({'replay_start': self.on_replay_start,
                            'score_goal': self.on_score_goal,
                            'goal_type_key': self.on_key,
+                           'goal_sound': self.on_sound,
                            'decrement_score': self.on_decrement,
                            'win_game': self.on_win,
                            'score_reset': lambda d: self.match.clear()}, thread=True)
@@ -217,6 +218,12 @@ class Plugin:
                 'id': goal["id"], 'team': goal["team"]}
         data.update(extra)
         self.bus.notify('goal_type', data)
+
+    def on_sound(self, data):
+        """The sound plugin played a goal sound, or got the goal type after the sound: keep it in the journal."""
+        g = self.last
+        gid = g["id"] if g is not None and time.time() - g["created"] < 10 else None
+        self.log(event="sound", id=gid, **data)
 
     # -- keyboard feedback --------------------------------------------------------------------------------------
     def on_key(self, data):

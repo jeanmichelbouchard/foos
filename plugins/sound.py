@@ -61,6 +61,7 @@ class Plugin:
         self.type_wait = getattr(config, "goal_sound_wait_for_type", 1.5)
         self.lock = threading.Lock()
         self.waiting = None         # timer of the goal sound waiting for its type
+        self.goal_t0 = 0.0          # time of the last counted goal
 
     def wait_for(self):
         still_running = []
@@ -102,12 +103,16 @@ class Plugin:
         except Exception:
             return False
 
-    def play_goal(self, goal_type, timer=None):
+    def play_goal(self, goal_type, reason, timer=None):
         with self.lock:
             if timer is not None and self.waiting is not timer:
                 return          # the type arrived first, or a newer goal replaced this one
             self.waiting = None
-        self.play(self.goal_sound(goal_type))
+        path = self.goal_sound(goal_type)
+        self.play(path)
+        # written to the goal journal by goal_analysis: which sound each goal got, and why
+        self.bus.notify('goal_sound', {'what': 'played', 'sound': os.path.basename(path), 'type': goal_type,
+                                       'reason': reason, 'after_s': round(time.time() - self.goal_t0, 2)})
 
     def process_event(self, ev):
         sounds = []
@@ -122,8 +127,9 @@ class Plugin:
                 if score[0] == 0 and score[1] == self.game_mode:
                     sounds.append('X_0_win')
 
+            self.goal_t0 = time.time()
             if self.type_wait > 0 and self.type_expected():
-                timer = threading.Timer(self.type_wait, lambda: self.play_goal(None, timer))
+                timer = threading.Timer(self.type_wait, lambda: self.play_goal(None, "type not received in time", timer))
                 with self.lock:
                     if self.waiting is not None:
                         self.waiting.cancel()
@@ -131,14 +137,18 @@ class Plugin:
                 timer.daemon = True
                 timer.start()
             else:
-                self.play_goal(None)
+                self.play_goal(None, "no live analysis")
         elif ev.name == 'goal_type':
             # the type of the goal whose sound is waiting; later types (corrections, slow analyses) play nothing
             with self.lock:
                 timer, self.waiting = self.waiting, None
             if timer is not None:
                 timer.cancel()
-                self.play(self.goal_sound(ev.data.get('type')))
+                self.play_goal(ev.data.get('type'), "type from " + str(ev.data.get('source')))
+            else:
+                self.bus.notify('goal_sound', {'what': 'type_after_sound', 'type': ev.data.get('type'),
+                                               'source': ev.data.get('source'),
+                                               'after_s': round(time.time() - self.goal_t0, 2)})
             return
         elif ev.name == 'score_reset':
             sounds.append('reset')
